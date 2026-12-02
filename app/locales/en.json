@@ -675,6 +675,11 @@
     "apply": "Apply",
     "clear": "Clear selection",
     "success": "Interval \"{interval}\" applied to {count} sites",
-    "error": "Failed to change the check interval"
+    "error": "Failed to change the check interval",
+    "page_selected": "All {count} sites on this page are selected.",
+    "select_all_matching": "Select all {count} sites",
+    "all_matching_selected": "All {count} sites are selected.",
+    "confirm_title": "Change the interval for {count} sites?",
+    "confirm_desc": "The check interval \"{interval}\" will be applied to {count} sites."
   }
 }
