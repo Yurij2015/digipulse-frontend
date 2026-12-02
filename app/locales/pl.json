@@ -667,5 +667,14 @@
     "landings_title": "Rozwiązania",
     "landing_basic": "Podstawowy monitoring",
     "landing_b2b": "Monitoring dla B2B"
+  },
+  "bulk_interval": {
+    "select_all": "Zaznacz wszystkie ({count})",
+    "selected": "Zaznaczono: {count}",
+    "interval_placeholder": "Interwał sprawdzania",
+    "apply": "Zastosuj",
+    "clear": "Wyczyść zaznaczenie",
+    "success": "Interwał „{interval}” zastosowano do {count} stron",
+    "error": "Nie udało się zmienić interwału sprawdzania"
   }
 }

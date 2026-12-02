@@ -667,5 +667,14 @@
     "landings_title": "Solutions",
     "landing_basic": "Basic Monitoring",
     "landing_b2b": "B2B Site Monitoring"
+  },
+  "bulk_interval": {
+    "select_all": "Select all ({count})",
+    "selected": "Selected: {count}",
+    "interval_placeholder": "Check interval",
+    "apply": "Apply",
+    "clear": "Clear selection",
+    "success": "Interval \"{interval}\" applied to {count} sites",
+    "error": "Failed to change the check interval"
   }
 }

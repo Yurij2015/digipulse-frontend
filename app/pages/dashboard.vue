@@ -85,18 +85,36 @@
         </UButton>
       </div>
 
-      <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <SiteBulkIntervalBar
+        v-if="!(!isLoading && websites.length === 0)"
+        v-model="selectedSiteIds"
+        :sites="filteredWebsites"
+        @applied="loadSites"
+      />
+
+      <div v-if="!(!isLoading && websites.length === 0)" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         <div 
           v-for="website in filteredWebsites" 
           :key="website.id" 
           class="group p-6 rounded-2xl bg-white dark:bg-white/5 border border-neutral-200 dark:border-white/10 hover:border-primary-500/50 hover:shadow-xl transition-all duration-300 flex flex-col relative"
-          :class="{ 'opacity-70 border-dashed border-neutral-300 dark:border-white/5 bg-neutral-50/50 dark:bg-neutral-900/10 grayscale-[0.3]': !(website.configurations?.length || website.checks?.length) }"
+          :class="[
+            { 'opacity-70 border-dashed border-neutral-300 dark:border-white/5 bg-neutral-50/50 dark:bg-neutral-900/10 grayscale-[0.3]': !(website.configurations?.length || website.checks?.length) },
+            { 'ring-2 ring-primary-500 border-primary-500/60': isSiteSelected(website.id) },
+          ]"
         >
           <div class="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3 mb-6">
             <div class="flex flex-col gap-1 min-w-0 flex-1">
-              <h3 class="text-lg font-semibold text-neutral-900 dark:text-white group-hover:text-primary-600 transition-colors truncate">
-                {{ website.name || t('dashboard.unnamed_node') }}
-              </h3>
+              <div class="flex items-center gap-2 min-w-0">
+                <UCheckbox
+                  :model-value="isSiteSelected(website.id)"
+                  :aria-label="website.name"
+                  class="cursor-pointer shrink-0"
+                  @update:model-value="toggleSiteSelection(website.id)"
+                />
+                <h3 class="text-lg font-semibold text-neutral-900 dark:text-white group-hover:text-primary-600 transition-colors truncate">
+                  {{ website.name || t('dashboard.unnamed_node') }}
+                </h3>
+              </div>
               <div class="flex items-center gap-1.5 flex-wrap">
                 <a 
                   v-if="website.url"
@@ -358,6 +376,19 @@ const isSiteModalOpen = ref(false);
 const editingSiteId = ref<number | null>(null);
 const selectedSite = ref<any>(null);
 
+// --- Bulk selection (change check interval for many sites at once) ---
+const selectedSiteIds = ref<number[]>([]);
+
+function isSiteSelected(id: number) {
+  return selectedSiteIds.value.includes(id);
+}
+
+function toggleSiteSelection(id: number) {
+  selectedSiteIds.value = isSiteSelected(id)
+    ? selectedSiteIds.value.filter(selectedId => selectedId !== id)
+    : [...selectedSiteIds.value, id];
+}
+
 // --- Computed ---
 const summaryStats = computed(() => [
   { label: t('dashboard.total_nodes'), value: sitesStore.statusCounts.total, icon: 'i-heroicons-server-stack' },
@@ -379,6 +410,14 @@ const filteredWebsites = computed(() => {
 });
 
 const showSitesLoader = computed(() => isLoading.value);
+
+watch(filteredWebsites, (visible) => {
+  const visibleIds = new Set(visible.map(site => site.id));
+  const kept = selectedSiteIds.value.filter(id => visibleIds.has(id));
+  if (kept.length !== selectedSiteIds.value.length) {
+    selectedSiteIds.value = kept;
+  }
+});
 
 // --- Async Logic ---
 async function loadSites() {
