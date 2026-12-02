@@ -35,9 +35,35 @@
           />
         </div>
 
+        <div v-if="!showSitesLoader && filteredRows.length > 0" class="px-6 pt-6">
+          <SiteBulkIntervalBar
+            v-model="selectedSiteIds"
+            :sites="filteredRows"
+            @applied="refreshSites"
+          />
+        </div>
+
         <TableSkeleton v-if="showSitesLoader" :rows="4" :columns="5" :actions="3" />
 
         <UTable v-else-if="filteredRows.length > 0" :data="filteredRows" :columns="columns" class="w-full">
+          <!-- Select Column -->
+          <template #select-header>
+            <UCheckbox
+              :model-value="allVisibleSelected"
+              :aria-label="t('bulk_interval.select_all', { count: filteredRows.length })"
+              class="cursor-pointer"
+              @update:model-value="toggleAllVisible"
+            />
+          </template>
+          <template #select-cell="{ row }">
+            <UCheckbox
+              :model-value="isSiteSelected(row.original.id)"
+              :aria-label="row.original.name"
+              class="cursor-pointer"
+              @update:model-value="toggleSiteSelection(row.original.id)"
+            />
+          </template>
+
           <!-- Name Column -->
           <template #name-cell="{ row }">
             <div class="flex items-center gap-3">
@@ -263,6 +289,7 @@ const activeProjectName = computed(() => {
 });
 
 const columns = computed(() => [
+  { id: 'select' },
   { accessorKey: 'name', header: t('sites.table.name') },
   { accessorKey: 'url', header: t('sites.table.url') },
   { accessorKey: 'server', header: t('sites.table.infrastructure') },
@@ -296,6 +323,40 @@ const filteredRows = computed(() => {
 });
 
 const showSitesLoader = computed(() => isLoading.value || sitesStore.lastFetched === null);
+
+// --- Bulk selection (change check interval for many sites at once) ---
+const selectedSiteIds = ref<number[]>([]);
+
+function isSiteSelected(id: number) {
+  return selectedSiteIds.value.includes(id);
+}
+
+function toggleSiteSelection(id: number) {
+  selectedSiteIds.value = isSiteSelected(id)
+    ? selectedSiteIds.value.filter(selectedId => selectedId !== id)
+    : [...selectedSiteIds.value, id];
+}
+
+const allVisibleSelected = computed<boolean | 'indeterminate'>(() => {
+  const visible = filteredRows.value;
+  if (!visible.length || !selectedSiteIds.value.length) return false;
+  const selectedCount = visible.filter(site => isSiteSelected(site.id)).length;
+  if (selectedCount === visible.length) return true;
+  return selectedCount > 0 ? 'indeterminate' : false;
+});
+
+function toggleAllVisible(value: boolean | 'indeterminate') {
+  selectedSiteIds.value = value === true ? filteredRows.value.map(site => site.id) : [];
+}
+
+// Drop selections that left the view (page, project filter or search change)
+watch(filteredRows, (visible) => {
+  const visibleIds = new Set(visible.map(site => site.id));
+  const kept = selectedSiteIds.value.filter(id => visibleIds.has(id));
+  if (kept.length !== selectedSiteIds.value.length) {
+    selectedSiteIds.value = kept;
+  }
+});
 
 // Fetch projects when token becomes available
 watch(token, (newToken) => {
