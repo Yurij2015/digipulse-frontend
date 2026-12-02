@@ -25,7 +25,7 @@ export const useSitesStore = defineStore('sites', () => {
   const loading = ref(false);
   const error = ref<string | null>(null);
   const lastFetched = ref<number | null>(null);
-  const lastFilters = ref<{ projectId: number | null | undefined, status: string | null | undefined }>({ projectId: undefined, status: undefined });
+  const lastFilters = ref<{ projectId: number | null | undefined, status: string | null | undefined, search?: string | null }>({ projectId: undefined, status: undefined, search: null });
   const pageCache = new Map<string, PageCacheEntry>();
   const paginationMeta = ref<PaginationMeta | null>(null);
   const statusCounts = ref({ total: 0, online: 0, slow: 0, offline: 0 });
@@ -67,17 +67,20 @@ export const useSitesStore = defineStore('sites', () => {
     };
   };
 
-  const fetchSites = async (force = false, projectId?: number | null, page = 1, perPage = 50, status?: string) => {
+  const fetchSites = async (force = false, projectId?: number | null, page = 1, perPage = 50, status?: string, search?: string) => {
     if (!token.value) return;
 
-    const filterChanged = lastFilters.value.projectId !== (projectId ?? null) || lastFilters.value.status !== (status ?? null);
+    const normalizedSearch = search?.trim() || null;
+    const filterChanged = lastFilters.value.projectId !== (projectId ?? null)
+      || lastFilters.value.status !== (status ?? null)
+      || (lastFilters.value.search ?? null) !== normalizedSearch;
     if (filterChanged) {
       sites.value = [];
       lastFetched.value = null;
       pageCache.clear();
     }
 
-    const cacheKey = `${projectId ?? 'all'}:${status ?? 'all'}:${page}:${perPage}`;
+    const cacheKey = `${projectId ?? 'all'}:${status ?? 'all'}:${normalizedSearch ?? ''}:${page}:${perPage}`;
     const cached = pageCache.get(cacheKey);
 
     if (!force && cached && (Date.now() - cached.fetchedAt < CACHE_TTL)) {
@@ -93,6 +96,7 @@ export const useSitesStore = defineStore('sites', () => {
       const params = new URLSearchParams();
       if (projectId) params.set('project_id', String(projectId));
       if (status) params.set('status', status);
+      if (normalizedSearch) params.set('search', normalizedSearch);
       params.set('page', String(page));
       params.set('per_page', String(perPage));
 
@@ -124,7 +128,8 @@ export const useSitesStore = defineStore('sites', () => {
 
         const sc = data.meta.status_counts;
         statusCounts.value = {
-          total: data.meta.total ?? 0,
+          // A search narrows meta.total; keep the overall total in that case.
+          total: normalizedSearch ? statusCounts.value.total : (data.meta.total ?? 0),
           online: sc ? (sc.up ?? 0) + (sc.pending ?? 0) : statusCounts.value.online,
           slow: sc ? (sc.slow ?? 0) : statusCounts.value.slow,
           offline: sc ? (sc.down ?? 0) : statusCounts.value.offline,
@@ -132,7 +137,7 @@ export const useSitesStore = defineStore('sites', () => {
       }
 
       lastFetched.value = Date.now();
-      lastFilters.value = { projectId: projectId ?? null, status: status ?? null };
+      lastFilters.value = { projectId: projectId ?? null, status: status ?? null, search: normalizedSearch };
     } catch (err: any) {
       console.error('Store: Failed to load sites:', err);
       error.value = err.message || 'Failed to load sites';

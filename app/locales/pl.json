@@ -675,6 +675,11 @@
     "apply": "Zastosuj",
     "clear": "Wyczyść zaznaczenie",
     "success": "Interwał „{interval}” zastosowano do {count} stron",
-    "error": "Nie udało się zmienić interwału sprawdzania"
+    "error": "Nie udało się zmienić interwału sprawdzania",
+    "page_selected": "Zaznaczono wszystkie {count} stron na tej stronie.",
+    "select_all_matching": "Zaznacz wszystkie {count} stron",
+    "all_matching_selected": "Zaznaczono wszystkie {count} stron.",
+    "confirm_title": "Zmienić interwał dla {count} stron?",
+    "confirm_desc": "Interwał sprawdzania „{interval}” zostanie zastosowany do {count} stron."
   }
 }

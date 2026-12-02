@@ -35,11 +35,40 @@
           />
         </div>
 
-        <div v-if="!showSitesLoader && filteredRows.length > 0" class="px-6 pt-6">
+        <div v-if="!showSitesLoader && selectionCount > 0" class="px-6 pt-6 flex flex-col gap-3">
+          <!-- "Select all N" banner (Gmail / GitHub pattern) -->
+          <div class="flex flex-wrap items-center justify-center gap-2 px-4 py-2 rounded-xl bg-neutral-100 dark:bg-white/5 text-sm">
+            <template v-if="selectAllMatching">
+              <span class="font-medium">{{ t('bulk_interval.all_matching_selected', { count: selectionCount }) }}</span>
+              <UButton variant="link" color="primary" class="cursor-pointer p-0 font-bold" @click="clearSelection">
+                {{ t('bulk_interval.clear') }}
+              </UButton>
+            </template>
+            <template v-else-if="pageFullySelected && totalMatching > filteredRows.length">
+              <span>{{ t('bulk_interval.page_selected', { count: filteredRows.length }) }}</span>
+              <UButton variant="link" color="primary" class="cursor-pointer p-0 font-bold" @click="selectAllMatchingSites">
+                {{ t('bulk_interval.select_all_matching', { count: totalMatching }) }}
+              </UButton>
+            </template>
+            <template v-else>
+              <span>{{ t('bulk_interval.selected', { count: selectionCount }) }}</span>
+              <UButton
+                v-if="totalMatching > selectionCount"
+                variant="link"
+                color="primary"
+                class="cursor-pointer p-0 font-bold"
+                @click="selectAllMatchingSites"
+              >
+                {{ t('bulk_interval.select_all_matching', { count: totalMatching }) }}
+              </UButton>
+            </template>
+          </div>
+
           <SiteBulkIntervalBar
-            v-model="selectedSiteIds"
-            :sites="filteredRows"
-            @applied="refreshSites"
+            :count="selectionCount"
+            :selection="bulkSelection"
+            @applied="onBulkApplied"
+            @clear="clearSelection"
           />
         </div>
 
@@ -49,10 +78,10 @@
           <!-- Select Column -->
           <template #select-header>
             <UCheckbox
-              :model-value="allVisibleSelected"
+              :model-value="headerCheckboxState"
               :aria-label="t('bulk_interval.select_all', { count: filteredRows.length })"
               class="cursor-pointer"
-              @update:model-value="toggleAllVisible"
+              @update:model-value="togglePage"
             />
           </template>
           <template #select-cell="{ row }">
@@ -264,6 +293,8 @@ const realtimeDebugEnabled = import.meta.client && localStorage.getItem('debug:r
 
 // --- State ---
 const search = ref('');
+const debouncedSearch = ref('');
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
 const currentPage = ref(1);
 const PER_PAGE = 10;
 const sites = computed(() => sitesStore.sites || []);
@@ -310,53 +341,93 @@ const filteredRows = computed(() => {
     });
   }
 
-  // Search text filter
-  if (search.value) {
-    const q = search.value.toLowerCase();
-    result = result.filter((site) => {
-      return site.name.toLowerCase().includes(q) || 
-             site.url.toLowerCase().includes(q);
-    });
-  }
-
   return result;
 });
 
 const showSitesLoader = computed(() => isLoading.value || sitesStore.lastFetched === null);
 
 // --- Bulk selection (change check interval for many sites at once) ---
+// Two modes, like Gmail / GitHub: explicit ids from the current page, or
+// "all sites matching the current filters" (server-side, minus exclusions).
 const selectedSiteIds = ref<number[]>([]);
+const selectAllMatching = ref(false);
+const excludedSiteIds = ref<number[]>([]);
+
+const totalMatching = computed(() => sitesStore.paginationMeta?.total ?? filteredRows.value.length);
 
 function isSiteSelected(id: number) {
-  return selectedSiteIds.value.includes(id);
+  return selectAllMatching.value
+    ? !excludedSiteIds.value.includes(id)
+    : selectedSiteIds.value.includes(id);
+}
+
+function toggleIn(list: number[], id: number) {
+  return list.includes(id) ? list.filter(x => x !== id) : [...list, id];
 }
 
 function toggleSiteSelection(id: number) {
-  selectedSiteIds.value = isSiteSelected(id)
-    ? selectedSiteIds.value.filter(selectedId => selectedId !== id)
-    : [...selectedSiteIds.value, id];
-}
-
-const allVisibleSelected = computed<boolean | 'indeterminate'>(() => {
-  const visible = filteredRows.value;
-  if (!visible.length || !selectedSiteIds.value.length) return false;
-  const selectedCount = visible.filter(site => isSiteSelected(site.id)).length;
-  if (selectedCount === visible.length) return true;
-  return selectedCount > 0 ? 'indeterminate' : false;
-});
-
-function toggleAllVisible(value: boolean | 'indeterminate') {
-  selectedSiteIds.value = value === true ? filteredRows.value.map(site => site.id) : [];
-}
-
-// Drop selections that left the view (page, project filter or search change)
-watch(filteredRows, (visible) => {
-  const visibleIds = new Set(visible.map(site => site.id));
-  const kept = selectedSiteIds.value.filter(id => visibleIds.has(id));
-  if (kept.length !== selectedSiteIds.value.length) {
-    selectedSiteIds.value = kept;
+  if (selectAllMatching.value) {
+    excludedSiteIds.value = toggleIn(excludedSiteIds.value, id);
+  } else {
+    selectedSiteIds.value = toggleIn(selectedSiteIds.value, id);
   }
+}
+
+const pageFullySelected = computed(() =>
+  filteredRows.value.length > 0 && filteredRows.value.every(site => isSiteSelected(site.id)),
+);
+
+const headerCheckboxState = computed<boolean | 'indeterminate'>(() => {
+  if (pageFullySelected.value) return true;
+  return filteredRows.value.some(site => isSiteSelected(site.id)) ? 'indeterminate' : false;
 });
+
+function togglePage(value: boolean | 'indeterminate') {
+  const pageIds = filteredRows.value.map(site => site.id);
+  if (selectAllMatching.value) {
+    excludedSiteIds.value = value === true
+      ? excludedSiteIds.value.filter(id => !pageIds.includes(id))
+      : [...new Set([...excludedSiteIds.value, ...pageIds])];
+    return;
+  }
+  selectedSiteIds.value = value === true
+    ? [...new Set([...selectedSiteIds.value, ...pageIds])]
+    : selectedSiteIds.value.filter(id => !pageIds.includes(id));
+}
+
+function selectAllMatchingSites() {
+  selectAllMatching.value = true;
+  excludedSiteIds.value = [];
+  selectedSiteIds.value = [];
+}
+
+function clearSelection() {
+  selectAllMatching.value = false;
+  excludedSiteIds.value = [];
+  selectedSiteIds.value = [];
+}
+
+const selectionCount = computed(() =>
+  selectAllMatching.value
+    ? Math.max(totalMatching.value - excludedSiteIds.value.length, 0)
+    : selectedSiteIds.value.length,
+);
+
+const bulkSelection = computed(() =>
+  selectAllMatching.value
+    ? {
+        all: true as const,
+        project_id: projectFilter.value,
+        search: debouncedSearch.value || null,
+        exclude_ids: excludedSiteIds.value,
+      }
+    : { site_ids: selectedSiteIds.value },
+);
+
+async function onBulkApplied() {
+  clearSelection();
+  await refreshSites();
+}
 
 // Fetch projects when token becomes available
 watch(token, (newToken) => {
@@ -365,11 +436,18 @@ watch(token, (newToken) => {
     }
 }, { immediate: true });
 
-// Fetch sites when token becomes available or project filter changes
-watch([token, projectFilter], async ([newToken, newProjectId]) => {
+// Search runs on the server across all pages (debounced)
+watch(search, (value) => {
+  if (searchTimer) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { debouncedSearch.value = value.trim(); }, 300);
+});
+
+// Fetch sites when token, project filter or search changes; a new filter resets the selection
+watch([token, projectFilter, debouncedSearch], async ([newToken, newProjectId, newSearch]) => {
+    clearSelection();
     if (newToken) {
         currentPage.value = 1;
-        await sitesStore.fetchSites(true, newProjectId as number | null, 1, PER_PAGE);
+        await sitesStore.fetchSites(true, newProjectId as number | null, 1, PER_PAGE, undefined, newSearch as string);
     }
 }, { immediate: true });
 
@@ -423,7 +501,7 @@ onUnmounted(() => {
 
 // Refresh function
 const refreshSites = async () => {
-    await sitesStore.fetchSites(true, projectFilter.value, currentPage.value, PER_PAGE);
+    await sitesStore.fetchSites(true, projectFilter.value, currentPage.value, PER_PAGE, undefined, debouncedSearch.value);
 };
 
 const handleSiteSuccess = async (siteId?: number) => {
@@ -436,7 +514,7 @@ const handleSiteSuccess = async (siteId?: number) => {
 
 async function goToPage(page: number) {
   currentPage.value = page;
-  await sitesStore.fetchSites(true, projectFilter.value, page, PER_PAGE);
+  await sitesStore.fetchSites(true, projectFilter.value, page, PER_PAGE, undefined, debouncedSearch.value);
 }
 
 
