@@ -667,5 +667,14 @@
     "landings_title": "Рішення",
     "landing_basic": "Базовий моніторинг",
     "landing_b2b": "B2B Моніторинг (Реклама)"
+  },
+  "bulk_interval": {
+    "select_all": "Виділити всі ({count})",
+    "selected": "Вибрано: {count}",
+    "interval_placeholder": "Інтервал перевірки",
+    "apply": "Застосувати",
+    "clear": "Скасувати вибір",
+    "success": "Інтервал «{interval}» застосовано до {count} сайтів",
+    "error": "Не вдалося змінити інтервал перевірки"
   }
 }
