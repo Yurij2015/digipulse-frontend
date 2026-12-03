@@ -37,7 +37,11 @@
 
         <div v-if="!showSitesLoader && selectionCount > 0" class="px-6 pt-6 flex flex-col gap-3">
           <!-- "Select all N" banner (Gmail / GitHub pattern) -->
-          <div class="flex flex-wrap items-center justify-center gap-2 px-4 py-2 rounded-xl bg-neutral-100 dark:bg-white/5 text-sm">
+          <!-- Shown only when it adds something; the bar below already shows the count. -->
+          <div
+            v-if="selectAllMatching || totalMatching > selectionCount"
+            class="flex flex-wrap items-center justify-center gap-2 px-4 py-2 rounded-xl bg-neutral-100 dark:bg-white/5 text-sm"
+          >
             <template v-if="selectAllMatching">
               <span class="font-medium">{{ t('bulk_interval.all_matching_selected', { count: selectionCount }) }}</span>
               <UButton variant="link" color="primary" class="cursor-pointer p-0 font-bold" @click="clearSelection">
@@ -51,9 +55,7 @@
               </UButton>
             </template>
             <template v-else>
-              <span>{{ t('bulk_interval.selected', { count: selectionCount }) }}</span>
               <UButton
-                v-if="totalMatching > selectionCount"
                 variant="link"
                 color="primary"
                 class="cursor-pointer p-0 font-bold"
